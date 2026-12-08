@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>悠遊卡活動記錄</title>
+<meta name="theme-color" content="#1d4f9f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="悠遊卡活動">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* Layout: one calm column. Sync bar, today panel, one panel per physical card
+   (three activities: 登錄＋自動加值, 星巴克半價, 食在日系), then the restaurant list. */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --surface-2: #eaeef4;
+  --fg: #17202e;
+  --muted: #566175;
+  --line: #d3dae5;
+  --a: #1d4f9f;
+  --a-soft: #e3ecfa;
+  --b: #8a5524;
+  --b-soft: #f4e9dc;
+  --c: #17695f;
+  --c-soft: #dcefec;
+  --ok: #17703f;
+  --ok-soft: #dcf1e5;
+  --warn: #8f5a00;
+  --warn-soft: #faebc8;
+  --bad: #a8322b;
+  --bad-soft: #f9dfdc;
+  --font: "Noto Sans TC", system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f141c;
+    --surface: #171e29;
+    --surface-2: #202938;
+    --fg: #e7ecf4;
+    --muted: #9ba7b9;
+    --line: #2b3546;
+    --a: #86adf0;
+    --a-soft: #1b2b48;
+    --b: #dba76f;
+    --b-soft: #38291a;
+    --c: #6fd0c3;
+    --c-soft: #12312d;
+    --ok: #62d49e;
+    --ok-soft: #123222;
+    --warn: #e8b653;
+    --warn-soft: #382c10;
+    --bad: #f28d85;
+    --bad-soft: #3b1917;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.55;
+  padding-top: max(20px, env(safe-area-inset-top, 0px));
+  padding-bottom: max(40px, calc(env(safe-area-inset-bottom, 0px) + 24px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+input { font-size: 16px; }
+
+.wrap { max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.top h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.01em; text-wrap: balance; }
+.year { display: flex; align-items: center; gap: 6px; }
+.year .y { min-width: 4.2em; text-align: center; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ib {
+  min-width: 40px; height: 40px; padding: 0 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+}
+.ib:hover { background: var(--surface-2); }
+.ib.txt { font-size: 13px; color: var(--muted); }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+
+.syncbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; }
+.sd { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.sd.ok { background: var(--ok); }
+.sd.error { background: var(--bad); }
+.sd.conflict { background: var(--warn); }
+.sd.loading, .sd.saving { background: var(--a); }
+.stext { flex: 1 1 220px; min-width: 0; font-size: 13.5px; }
+.sact { display: flex; flex-wrap: wrap; gap: 8px; }
+.sact .btn { height: 34px; font-size: 13px; padding: 0 12px; }
+
+.setup { display: flex; flex-direction: column; gap: 12px; border-color: var(--a); }
+.setup h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--a); }
+.setup label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 500; }
+.setup .txt-in { flex: none; width: 100%; }
+.setup .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.setup .err { margin: 0; font-size: 13px; color: var(--bad); min-height: 1.4em; }
+
+.today h2 { margin: 0 0 10px; font-size: 14px; font-weight: 500; color: var(--muted); }
+.today h2 b { color: var(--fg); font-weight: 700; }
+.today ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.today li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+
+.pill {
+  display: inline-block; padding: 1px 9px; border-radius: 99px;
+  font-size: 12px; font-weight: 500; white-space: nowrap;
+  background: var(--surface-2); color: var(--muted);
+}
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.cof { background: var(--b-soft); color: var(--b); }
+.pill.jp { background: var(--c-soft); color: var(--c); }
+
+.cardhead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.cname {
+  flex: 1 1 180px; min-width: 0; height: 40px; padding: 0 10px;
+  font-size: 17px; font-weight: 700;
+  background: transparent; border: 1px solid transparent; border-radius: 8px;
+}
+.cname:hover { border-color: var(--line); }
+.cname:focus { border-color: var(--a); background: var(--bg); }
+.del { height: 36px; padding: 0 12px; font-size: 13px; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 8px; }
+.del:hover { color: var(--bad); border-color: var(--bad); }
+.confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--bad); }
+.confirm button { height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
+.confirm .yes { background: var(--bad); border-color: var(--bad); color: var(--surface); font-weight: 500; }
+
+.acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; }
+.act { min-width: 0; background: var(--bg); border-radius: 8px; padding: 14px; }
+.act.c { grid-column: 1 / -1; }
+.act h3 { margin: 0; font-size: 15px; font-weight: 700; }
+.act.a h3 { color: var(--a); }
+.act.b h3 { color: var(--b); }
+.act.c h3 { color: var(--c); }
+.sub { margin: 2px 0 10px; font-size: 12.5px; color: var(--muted); }
+.meter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 12px; font-variant-numeric: tabular-nums; }
+.dots { display: flex; gap: 5px; }
+.dot { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--line); }
+.a .dot.on { background: var(--a); border-color: var(--a); }
+.b .dot.on { background: var(--b); border-color: var(--b); }
+.meter .n { font-weight: 700; }
+.meter .rest { color: var(--muted); font-size: 13px; }
+
+.months { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; }
+.act.c .months { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.m { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.m.cur { border-color: var(--fg); }
+.reg { width: 100%; padding: 8px 4px 7px; background: transparent; border: 0; text-align: center; line-height: 1.25; flex: 1; }
+.reg .mm { display: block; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.reg .st { display: block; margin-top: 2px; font-size: 11.5px; color: var(--muted); }
+.reg .rn { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; padding: 0 4px; font-size: 12.5px; font-weight: 500; overflow-wrap: anywhere; }
+.reg:hover { background: var(--surface-2); }
+.a .m.on { background: var(--a-soft); border-color: var(--a); }
+.b .m.on { background: var(--b-soft); border-color: var(--b); }
+.c .m.on { background: var(--c-soft); border-color: var(--c); }
+.a .m.on .st { color: var(--a); font-weight: 500; }
+.b .m.on .st { color: var(--b); font-weight: 500; }
+.c .m.on .st { color: var(--c); font-weight: 500; }
+.c .m.on .rn { color: var(--c); }
+.a .m.ok { background: var(--ok-soft); border-color: var(--ok); }
+.a .m.ok .st { color: var(--ok); font-weight: 700; }
+.a .m.bad .st { color: var(--bad); font-weight: 500; }
+.a .m.ldonly { background: var(--warn-soft); border-color: var(--warn); }
+.a .m.ldonly .st { color: var(--warn); font-weight: 500; }
+.m.full:not(.on):not(.ldonly) .reg { opacity: 0.5; }
+.ld { width: 100%; min-height: 32px; padding: 4px; font-size: 12px; background: transparent; border: 0; border-top: 1px solid var(--line); color: var(--muted); }
+.ld:hover:not(:disabled) { background: var(--surface-2); }
+.ld[aria-pressed="true"] { color: var(--ok); font-weight: 700; }
+.ld:disabled { opacity: 0.55; }
+.note { margin: 10px 0 0; font-size: 13px; color: var(--bad); min-height: 1.5em; }
+
+.picker { margin-top: 12px; padding: 12px; background: var(--surface); border: 1px solid var(--c); border-radius: 8px; display: flex; flex-direction: column; gap: 10px; }
+.picker label { font-size: 13px; font-weight: 500; color: var(--c); }
+.picker .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.txt-in { flex: 1 1 200px; min-width: 0; height: 40px; padding: 0 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.txt-in:focus { border-color: var(--c); }
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; font-size: 14px; color: var(--fg); text-decoration: none; }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn:disabled { opacity: 0.55; }
+.btn.pri { background: var(--c); border-color: var(--c); color: var(--surface); font-weight: 500; }
+.btn.pri:hover:not(:disabled) { background: var(--c); filter: brightness(1.08); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 148px; overflow-y: auto; }
+.chip { height: 32px; padding: 0 11px; font-size: 13px; background: var(--c-soft); color: var(--c); border: 0; border-radius: 99px; }
+.chip:hover { filter: brightness(0.96); }
+.chip[hidden] { display: none; }
+.hint { margin: 0; font-size: 13px; color: var(--muted); }
+
+.rests h2 { margin: 0; font-size: 16px; font-weight: 700; color: var(--c); }
+.rests .sub { margin-bottom: 12px; }
+.rchip { display: inline-flex; align-items: center; gap: 2px; height: 34px; padding: 0 4px 0 12px; font-size: 13px; background: var(--surface-2); border-radius: 99px; }
+.rchip button { width: 28px; height: 28px; border: 0; background: transparent; border-radius: 50%; color: var(--muted); line-height: 1; }
+.rchip button:hover { color: var(--bad); background: var(--bad-soft); }
+.rlist { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.restform { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.foot { font-size: 12.5px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+
+<script>
+(function () {
+  var TAB_A = '悠遊卡活動';
+  var TAB_R = '食在日系餐廳';
+  var QUOTA = 3;
+  var LS_KEY = 'jcb-etc-tracker-v2';
+  var LS_DIRTY = 'jcb-etc-tracker-v2-dirty';
+  var LS_URL = 'jcb-etc-script-url';
+  var LS_TOKEN = 'jcb-etc-script-token';
+  var NOW = new Date();
+  var TY = NOW.getFullYear(), TM = NOW.getMonth() + 1, TD = NOW.getDate();
+  var year = TY;
+  var ui = { msg: {}, confirm: null, pick: null, focusPick: false, setup: false, setupErr: '' };
+  var state = defaultState();
+  var cfg = loadCfg();
+  var sync = { kind: 'loading', msg: '連接 Google 試算表中…' };
+  var dirtyMain = false, dirtyRest = false, busy = false, again = false, pushTimer = null, lastPull = 0;
+
+  function uid() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function defaultState() { return { cards: [{ id: uid(), name: '悠遊聯名卡 1' }], data: {}, restaurants: [] }; }
+  function normalize(s) {
+    if (!s || !Array.isArray(s.cards) || !s.cards.length) return defaultState();
+    if (!s.data || typeof s.data !== 'object') s.data = {};
+    if (!Array.isArray(s.restaurants)) s.restaurants = [];
+    return s;
+  }
+  function esc(t) {
+    return String(t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function count(o) { return Object.keys(o).length; }
+  function fix(c) { c.a = c.a || {}; c.l = c.l || {}; c.b = c.b || {}; c.r = c.r || {}; return c; }
+  function cd(cid, y, create) {
+    var yd = state.data[y];
+    if (!yd) { if (!create) return fix({}); yd = state.data[y] = {}; }
+    var c = yd[cid];
+    if (!c) { if (!create) return fix({}); c = yd[cid] = {}; }
+    return fix(c);
+  }
+  function rel(y, m) { return (y * 12 + m) - (TY * 12 + TM); }
+
+  /* local cache (this device only) */
+  function loadLocal() { try { var s = localStorage.getItem(LS_KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+  function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {} }
+  function lsDirty() { try { return localStorage.getItem(LS_DIRTY) === '1'; } catch (e) { return false; } }
+  function setLsDirty(v) { try { localStorage.setItem(LS_DIRTY, v ? '1' : '0'); } catch (e) {} }
+  function loadCfg() {
+    try { return { url: localStorage.getItem(LS_URL) || '', token: localStorage.getItem(LS_TOKEN) || '' }; }
+    catch (e) { return { url: '', token: '' }; }
+  }
+  function saveCfg(url, token) {
+    try { localStorage.setItem(LS_URL, url); localStorage.setItem(LS_TOKEN, token); } catch (e) {}
+    cfg = { url: url, token: token };
+  }
+  function ready() { return !!(cfg.url && cfg.token); }
+
+  /* Apps Script API */
+  function parseRes(res) {
+    if (!res.ok) throw { code: 'http', message: 'HTTP ' + res.status };
+    return res.json().then(function (j) {
+      if (!j || !j.ok) throw { code: j && j.error === 'unauthorized' ? 'unauthorized' : 'server', message: (j && j.error) || '' };
+      return j;
+    });
+  }
+  function apiRead() {
+    return fetch(cfg.url + (cfg.url.indexOf('?') < 0 ? '?' : '&') + 'action=read&token=' + encodeURIComponent(cfg.token)).then(parseRes);
+  }
+  function apiWrite(body) {
+    body.token = cfg.token;
+    body.action = 'write';
+    return fetch(cfg.url, { method: 'POST', body: JSON.stringify(body) }).then(parseRes);
+  }
+
+  function buildMainRows() {
+    var rows = [];
+    var years = Object.keys(state.data).map(Number).sort(function (a, b) { return a - b; });
+    years.forEach(function (y) {
+      state.cards.forEach(function (c) {
+        var d = state.data[y][c.id];
+        if (!d) return;
+        fix(d);
+        for (var m = 1; m <= 12; m++) {
+          if (d.a[m]) rows.push([y, c.name, m, '登錄', '']);
+          if (d.l[m]) rows.push([y, c.name, m, '自動加值', '']);
+          if (d.b[m]) rows.push([y, c.name, m, '星巴克半價', '']);
+          if (d.r[m]) rows.push([y, c.name, m, '食在日系', d.r[m]]);
+        }
+      });
+    });
+    return rows;
+  }
+  function parseMain(vals) {
+    var cards = [], byName = {}, data = {};
+    function card(n) {
+      if (!byName[n]) { var c = { id: uid(), name: n }; byName[n] = c; cards.push(c); }
+      return byName[n];
+    }
+    vals.forEach(function (r) { var n = String(r[6] == null ? '' : r[6]).trim(); if (n) card(n); });
+    vals.forEach(function (r) {
+      var y = parseInt(r[0], 10), n = String(r[1] == null ? '' : r[1]).trim(), m = parseInt(r[2], 10);
+      var act = String(r[3] == null ? '' : r[3]).trim(), rest = String(r[4] == null ? '' : r[4]).trim();
+      if (!y || !n || !(m >= 1 && m <= 12) || !act) return;
+      var c = card(n);
+      var yd = data[y] || (data[y] = {});
+      var d = yd[c.id] || (yd[c.id] = { a: {}, l: {}, b: {}, r: {} });
+      if (act === '登錄') d.a[m] = 1;
+      else if (act === '自動加值') d.l[m] = 1;
+      else if (act === '星巴克半價') d.b[m] = 1;
+      else if (act === '食在日系' && rest) d.r[m] = rest;
+    });
+    if (!cards.length) card('悠遊聯名卡 1');
+    return { cards: cards, data: data };
+  }
+  function parseRests(vals) {
+    var out = [];
+    vals.forEach(function (r) {
+      var n = String(r[0] == null ? '' : r[0]).trim();
+      if (n && out.indexOf(n) < 0) out.push(n);
+    });
+    return out;
+  }
+
+  function pushMain() {
+    var rows = buildMainRows();
+    var n = Math.max(rows.length, state.cards.length);
+    if (n > 4000) return Promise.reject({ code: 'too_big', message: '' });
+    var t = [['年', '卡片', '月', '活動', '餐廳', '', '卡片清單']];
+    for (var i = 0; i < n; i++) {
+      var r = rows[i] || ['', '', '', '', ''];
+      t.push([r[0], r[1], r[2], r[3], r[4], '', state.cards[i] ? state.cards[i].name : '']);
+    }
+    return apiWrite({ main: t });
+  }
+  function pushRest() {
+    var t = [['餐廳']].concat(state.restaurants.map(function (x) { return [x]; }));
+    return apiWrite({ rests: t });
+  }
+
+  function describe(e) {
+    var c = e && e.code;
+    if (c === 'unauthorized') return '密碼不對。按「設定」確認這裡的密碼和 Apps Script 裡的一致。';
+    if (c === 'http' || c === 'bad_url' || e instanceof SyntaxError) return '收到的回應不是預期的格式。請確認 Apps Script 已部署為網頁應用程式，存取權設為「任何人」，網址以 /exec 結尾。';
+    if (c === 'server') return 'Apps Script 回報錯誤：' + String(e.message || '').slice(0, 120);
+    if (c === 'too_big') return '紀錄太多了，請整理試算表裡的舊資料。';
+    return '連不上 Google 試算表，請檢查網路後再試。';
+  }
+
+  function setSync(kind, msg) { sync = { kind: kind, msg: msg }; renderSync(); }
+  function clock() { return new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }); }
+
+  function pull(silent) {
+    if (!ready()) { openSetup(''); return Promise.resolve(); }
+    if (!silent) setSync('loading', '讀取 Google 試算表中…');
+    return apiRead().then(function (j) {
+      var main = parseMain(j.main || []);
+      state = { cards: main.cards, data: main.data, restaurants: parseRests(j.rests || []) };
+      ui.pick = null; ui.confirm = null;
+      dirtyMain = false; dirtyRest = false;
+      saveLocal(); setLsDirty(false);
+      lastPull = Date.now();
+      render();
+      setSync('ok', '已和 Google 試算表同步 · ' + clock());
+    }).catch(function (e) {
+      setSync('error', describe(e));
+    });
+  }
+
+  function flushNow() {
+    if (!ready()) return;
+    if (busy) { again = true; return; }
+    var cm = dirtyMain, cr = dirtyRest;
+    if (!cm && !cr) return;
+    dirtyMain = false; dirtyRest = false; busy = true;
+    setSync('saving', '儲存到 Google 試算表中…');
+    var p = Promise.resolve();
+    if (cm) p = p.then(pushMain);
+    if (cr) p = p.then(pushRest);
+    p.then(function () {
+      busy = false;
+      if (dirtyMain || dirtyRest || again) { again = false; flushNow(); return; }
+      setLsDirty(false);
+      lastPull = Date.now();
+      setSync('ok', '已儲存到 Google 試算表 · ' + clock());
+    }, function (e) {
+      busy = false; again = false;
+      if (cm) dirtyMain = true;
+      if (cr) dirtyRest = true;
+      setSync('error', describe(e) + '（變更先留在這支手機）');
+    });
+  }
+  function change(main, rest) {
+    if (main) dirtyMain = true;
+    if (rest) dirtyRest = true;
+    setLsDirty(true);
+    saveLocal();
+    render();
+    if (!ready()) return;
+    setSync('saving', '準備儲存…');
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(flushNow, 700);
+  }
+
+  function openSetup(err) {
+    ui.setup = true; ui.setupErr = err || '';
+    if (!ready()) setSync('error', '先設定 Apps Script 網址和密碼，資料才會存到試算表。');
+    render();
+  }
+
+  /* render */
+  function flash(key, text) {
+    ui.msg[key] = text;
+    clearTimeout(flash.t);
+    flash.t = setTimeout(function () { ui.msg = {}; render(); }, 3800);
+  }
+
+  function renderSyncHtml() {
+    var s = sync, h = '<span class="sd ' + s.kind + '"></span><span class="stext">' + esc(s.msg) + '</span><span class="sact">';
+    if (s.kind === 'conflict') {
+      h += '<button class="btn" data-act="sync-push">用這裡的資料覆蓋試算表</button><button class="btn" data-act="sync-pull">改用試算表的資料</button>';
+    } else if (dirtyMain || dirtyRest) {
+      h += '<button class="btn" data-act="sync-push"' + (s.kind === 'saving' ? ' disabled' : '') + '>重新儲存</button>';
+    } else {
+      h += '<button class="btn" data-act="sync-pull"' + (s.kind === 'loading' || s.kind === 'saving' ? ' disabled' : '') + '>重新讀取</button>';
+    }
+    h += '<button class="btn" data-act="setup-open">設定</button></span>';
+    return h;
+  }
+  function renderSync() {
+    var el = document.getElementById('syncslot');
+    if (el) el.innerHTML = renderSyncHtml();
+  }
+
+  function renderSetup() {
+    return '<form class="panel setup" data-kind="setup">' +
+      '<h2>連接 Google 試算表</h2>' +
+      '<label for="cfg-url">Apps Script 網址<input class="txt-in" id="cfg-url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(cfg.url) + '"></label>' +
+      '<label for="cfg-token">密碼<input class="txt-in" id="cfg-token" type="password" autocomplete="off" placeholder="和 Apps Script 裡設定的相同" value="' + esc(cfg.token) + '"></label>' +
+      '<p class="err" role="alert">' + esc(ui.setupErr) + '</p>' +
+      '<div class="row"><button type="submit" class="btn pri">儲存並連線</button>' + (ready() ? '<button type="button" class="btn" data-act="setup-cancel">取消</button>' : '') + '</div>' +
+      '<p class="hint">網址和密碼只存在這支手機的瀏覽器裡，不會放進網頁檔案。</p></form>';
+  }
+
+  function renderToday() {
+    var items = [];
+    var monthsLeft = 13 - TM;
+    state.cards.forEach(function (c) {
+      var d = cd(c.id, TY, false), n = esc(c.name);
+      var ra = QUOTA - count(d.a), rb = QUOTA - count(d.b);
+      if (d.a[TM] && d.l[TM]) items.push('<li><span class="pill ok">達標</span><span>' + n + '：本月已登錄，自動加值也完成了</span></li>');
+      else if (d.a[TM]) items.push('<li><span class="pill warn">待加值</span><span>' + n + '：本月已登錄，還沒有自動加值</span></li>');
+      else if (d.l[TM] && ra > 0) items.push('<li><span class="pill warn">待登錄</span><span>' + n + '：本月已自動加值，還沒登錄（尚有 ' + ra + ' 個名額）</span></li>');
+      if (d.b[TM]) items.push('<li><span class="pill cof">半價中</span><span>' + n + '：本月星巴克半價已登錄</span></li>');
+      if (d.r[TM]) items.push('<li><span class="pill jp">食在日系</span><span>' + n + '：本月登錄「' + esc(d.r[TM]) + '」</span></li>');
+      else items.push('<li><span class="pill">可登錄</span><span>' + n + '：本月還沒登錄食在日系餐廳</span></li>');
+      if (ra > 0 && monthsLeft <= ra + 1) items.push('<li><span class="pill bad">名額快失效</span><span>' + n + '：登錄＋自動加值還有 ' + ra + ' 個名額，今年只剩 ' + monthsLeft + ' 個月（含本月）</span></li>');
+      if (rb > 0 && monthsLeft <= rb + 1) items.push('<li><span class="pill bad">名額快失效</span><span>' + n + '：星巴克半價還有 ' + rb + ' 個名額，今年只剩 ' + monthsLeft + ' 個月（含本月）</span></li>');
+    });
+    return '<section class="panel today"><h2>今天 <b>' + TM + ' 月 ' + TD + ' 日</b></h2><ul>' + items.join('') + '</ul></section>';
+  }
+
+  function monthA(c, d, m) {
+    var reg = !!d.a[m], ld = !!d.l[m], r = rel(year, m);
+    var cls = 'm', st = '未登錄';
+    if (reg && ld) { cls += ' on ok'; st = '達標'; }
+    else if (reg) {
+      cls += ' on';
+      if (r < 0) { cls += ' bad'; st = '未達標'; }
+      else if (r === 0) st = '待加值';
+      else st = '預定';
+    }
+    else if (ld) { cls += ' ldonly'; st = '待登錄'; }
+    if (r === 0) cls += ' cur';
+    if (!reg && count(d.a) >= QUOTA) cls += ' full';
+    var ldText = r > 0 ? '還沒到' : (ld ? '已自動加值' : '未自動加值');
+    return '<div class="' + cls + '">' +
+      '<button class="reg" data-act="a-reg" data-card="' + c.id + '" data-m="' + m + '" aria-pressed="' + reg + '">' +
+      '<span class="mm">' + m + ' 月</span><span class="st">' + st + '</span></button>' +
+      '<button class="ld" data-act="a-load" data-card="' + c.id + '" data-m="' + m + '" aria-pressed="' + ld + '"' + (r > 0 ? ' disabled' : '') + '>' + ldText + '</button></div>';
+  }
+
+  function monthB(c, d, m) {
+    var reg = !!d.b[m], r = rel(year, m);
+    var cls = 'm', st = '未登錄';
+    if (reg) { cls += ' on'; st = r < 0 ? '已結束' : (r === 0 ? '半價中' : '預定'); }
+    if (r === 0) cls += ' cur';
+    if (!reg && count(d.b) >= QUOTA) cls += ' full';
+    return '<div class="' + cls + '"><button class="reg" data-act="b-reg" data-card="' + c.id + '" data-m="' + m + '" aria-pressed="' + reg + '">' +
+      '<span class="mm">' + m + ' 月</span><span class="st">' + st + '</span></button></div>';
+  }
+
+  function monthC(c, d, m) {
+    var name = d.r[m] || '', reg = !!name, r = rel(year, m);
+    var cls = 'm', st = '未登錄';
+    if (reg) { cls += ' on'; st = r < 0 ? '已結束' : (r === 0 ? '本月' : '預定'); }
+    if (r === 0) cls += ' cur';
+    var picking = ui.pick && ui.pick.cid === c.id && ui.pick.m === m && ui.pick.y === year;
+    return '<div class="' + cls + '"><button class="reg" data-act="c-pick" data-card="' + c.id + '" data-m="' + m + '" aria-expanded="' + !!picking + '"' + (reg ? ' title="' + esc(name) + '"' : '') + '>' +
+      '<span class="mm">' + m + ' 月</span>' + (reg ? '<span class="rn">' + esc(name) + '</span>' : '') + '<span class="st">' + st + '</span></button></div>';
+  }
+
+  function dots(n) {
+    var h = '';
+    for (var i = 0; i < QUOTA; i++) h += '<span class="dot' + (i < n ? ' on' : '') + '"></span>';
+    return '<span class="dots" aria-hidden="true">' + h + '</span>';
+  }
+
+  function renderPicker(c, d) {
+    var p = ui.pick;
+    var chips = state.restaurants.map(function (n) {
+      return '<button type="button" class="chip" data-act="c-fill" data-name="' + esc(n) + '">' + esc(n) + '</button>';
+    }).join('');
+    return '<form class="picker" data-kind="pick" data-card="' + c.id + '" data-m="' + p.m + '">' +
+      '<label for="rest-input">' + year + ' 年 ' + p.m + ' 月要折扣 50 的餐廳</label>' +
+      '<div class="row"><input class="txt-in" id="rest-input" autocomplete="off" maxlength="40" placeholder="點下方餐廳，或直接輸入名稱" value="' + esc(d.r[p.m] || '') + '">' +
+      '<button type="submit" class="btn pri">儲存</button>' +
+      (d.r[p.m] ? '<button type="button" class="btn" data-act="c-clear">清除登錄</button>' : '') +
+      '<button type="button" class="btn" data-act="c-cancel">取消</button></div>' +
+      (chips ? '<div class="chips" id="rest-chips">' + chips + '</div>' : '<p class="hint">餐廳清單還是空的，直接輸入名稱儲存，就會加進清單。</p>') +
+      '</form>';
+  }
+
+  function renderCard(c) {
+    var d = cd(c.id, year, false);
+    var na = count(d.a), nb = count(d.b), nc = count(d.r), ok = 0, m;
+    for (m = 1; m <= 12; m++) if (d.a[m] && d.l[m]) ok++;
+    var ga = '', gb = '', gc = '';
+    for (m = 1; m <= 12; m++) { ga += monthA(c, d, m); gb += monthB(c, d, m); gc += monthC(c, d, m); }
+    var head = ui.confirm === c.id
+      ? '<div class="confirm"><span>刪除這張卡和所有年度紀錄？</span><button class="yes" data-act="del-yes" data-card="' + c.id + '">確定刪除</button><button data-act="del-no">取消</button></div>'
+      : '<button class="del" data-act="del-card" data-card="' + c.id + '">刪除此卡</button>';
+    var showPicker = ui.pick && ui.pick.cid === c.id && ui.pick.y === year;
+    return '<section class="panel">' +
+      '<div class="cardhead"><input class="cname" id="name-' + c.id + '" data-card="' + c.id + '" value="' + esc(c.name) + '" aria-label="卡片名稱" maxlength="30">' + head + '</div>' +
+      '<div class="acts">' +
+        '<div class="act a"><h3>登錄＋自動加值</h3>' +
+          '<p class="sub">每年可登錄 3 個月，同一個月登錄和自動加值都有就算達標，先登錄或先加值都可以。</p>' +
+          '<div class="meter">' + dots(na) + '<span class="n">' + na + '／' + QUOTA + '</span><span class="rest">達標 ' + ok + ' 個月，剩 ' + (QUOTA - na) + ' 個名額</span></div>' +
+          '<div class="months">' + ga + '</div>' +
+          '<p class="note" role="status">' + esc(ui.msg[c.id + ':a'] || '') + '</p></div>' +
+        '<div class="act b"><h3>星巴克半價登錄</h3>' +
+          '<p class="sub">每年可登錄 3 個月，點月份即可登錄或取消。</p>' +
+          '<div class="meter">' + dots(nb) + '<span class="n">' + nb + '／' + QUOTA + '</span><span class="rest">剩 ' + (QUOTA - nb) + ' 個名額</span></div>' +
+          '<div class="months">' + gb + '</div>' +
+          '<p class="note" role="status">' + esc(ui.msg[c.id + ':b'] || '') + '</p></div>' +
+        '<div class="act c"><h3>食在日系</h3>' +
+          '<p class="sub">每個月每張卡可登錄 1 家餐廳，折扣 50。點月份選餐廳。</p>' +
+          '<div class="meter"><span class="n">' + nc + '／12</span><span class="rest">' + year + ' 年已登錄 ' + nc + ' 個月</span></div>' +
+          '<div class="months">' + gc + '</div>' +
+          (showPicker ? renderPicker(c, d) : '') +
+        '</div>' +
+      '</div></section>';
+  }
+
+  function renderRests() {
+    var chips = state.restaurants.map(function (n, i) {
+      return '<span class="rchip">' + esc(n) + '<button data-act="rest-del" data-i="' + i + '" aria-label="從清單移除 ' + esc(n) + '">×</button></span>';
+    }).join('');
+    return '<section class="panel rests"><h2>食在日系餐廳清單</h2>' +
+      '<p class="sub">登錄時從這份清單挑選。你也可以直接在試算表的「' + TAB_R + '」分頁編輯，回到這裡按「重新讀取」。移除餐廳不會影響已登錄的月份。</p>' +
+      (chips ? '<div class="rlist">' + chips + '</div>' : '<p class="hint" style="margin-bottom:12px">還沒有餐廳，從下面新增。</p>') +
+      '<form class="restform" data-kind="rest"><input class="txt-in" id="rest-new" autocomplete="off" placeholder="餐廳名稱，可用逗號分隔多家" aria-label="新增餐廳">' +
+      '<button type="submit" class="btn pri">新增</button></form></section>';
+  }
+
+  function render() {
+    var app = document.getElementById('app');
+    var h = '<header class="top"><h1>悠遊卡活動記錄</h1><div class="year">' +
+      '<button class="ib" data-act="year-prev" aria-label="上一年">‹</button>' +
+      '<span class="y">' + year + '</span>' +
+      '<button class="ib" data-act="year-next" aria-label="下一年">›</button>' +
+      (year !== TY ? '<button class="ib txt" data-act="year-now">回到今年</button>' : '') +
+      '</div></header>';
+    h += '<section class="panel syncbar" id="syncslot" role="status">' + renderSyncHtml() + '</section>';
+    if (ui.setup) h += renderSetup();
+    h += renderToday();
+    state.cards.forEach(function (c) { h += renderCard(c); });
+    h += '<div><button class="ib" data-act="add-card">＋ 新增一張卡</button></div>';
+    h += renderRests();
+    h += '<footer class="foot">名額以日曆年（1 到 12 月）計算。資料存在你的 Google 試算表「' + TAB_A + '」分頁。</footer>';
+    app.innerHTML = h;
+    if (ui.focusPick) {
+      ui.focusPick = false;
+      var el = document.getElementById('rest-input');
+      if (el) { el.focus(); try { el.select(); } catch (e) {} }
+    }
+  }
+
+  function addRestaurants(list) {
+    var added = false;
+    list.forEach(function (n) {
+      n = n.trim();
+      if (n && state.restaurants.indexOf(n) < 0) { state.restaurants.push(n); added = true; }
+    });
+    return added;
+  }
+
+  /* events */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]');
+    if (!b) return;
+    var act = b.dataset.act, cid = b.dataset.card, m = parseInt(b.dataset.m, 10), d;
+    if (act === 'year-prev') { year--; ui.msg = {}; ui.pick = null; render(); }
+    else if (act === 'year-next') { year++; ui.msg = {}; ui.pick = null; render(); }
+    else if (act === 'year-now') { year = TY; ui.msg = {}; ui.pick = null; render(); }
+    else if (act === 'sync-pull') { pull(false); }
+    else if (act === 'sync-push') { dirtyMain = true; dirtyRest = true; flushNow(); }
+    else if (act === 'setup-open') { openSetup(''); }
+    else if (act === 'setup-cancel') { ui.setup = false; render(); }
+    else if (act === 'add-card') {
+      state.cards.push({ id: uid(), name: '悠遊聯名卡 ' + (state.cards.length + 1) });
+      change(true, false);
+    }
+    else if (act === 'del-card') { ui.confirm = cid; render(); }
+    else if (act === 'del-no') { ui.confirm = null; render(); }
+    else if (act === 'del-yes') {
+      ui.confirm = null;
+      state.cards = state.cards.filter(function (c) { return c.id !== cid; });
+      Object.keys(state.data).forEach(function (y) { delete state.data[y][cid]; });
+      if (!state.cards.length) state.cards = defaultState().cards;
+      change(true, false);
+    }
+    else if (act === 'a-reg') {
+      d = cd(cid, year, true);
+      if (d.a[m]) delete d.a[m];
+      else if (count(d.a) >= QUOTA) { flash(cid + ':a', year + ' 年的 3 個名額已用完，先取消一個月份才能登錄 ' + m + ' 月。'); render(); return; }
+      else d.a[m] = 1;
+      change(true, false);
+    }
+    else if (act === 'a-load') {
+      d = cd(cid, year, true);
+      if (d.l[m]) delete d.l[m]; else d.l[m] = 1;
+      change(true, false);
+    }
+    else if (act === 'b-reg') {
+      d = cd(cid, year, true);
+      if (d.b[m]) delete d.b[m];
+      else if (count(d.b) >= QUOTA) { flash(cid + ':b', year + ' 年的 3 個名額已用完，先取消一個月份才能登錄 ' + m + ' 月。'); render(); return; }
+      else d.b[m] = 1;
+      change(true, false);
+    }
+    else if (act === 'c-pick') {
+      var same = ui.pick && ui.pick.cid === cid && ui.pick.m === m && ui.pick.y === year;
+      ui.pick = same ? null : { cid: cid, m: m, y: year };
+      ui.focusPick = !same;
+      render();
+    }
+    else if (act === 'c-fill') {
+      var inp = document.getElementById('rest-input');
+      if (inp) { inp.value = b.dataset.name; inp.focus(); }
+    }
+    else if (act === 'c-clear') {
+      d = cd(ui.pick.cid, year, true);
+      delete d.r[ui.pick.m];
+      ui.pick = null;
+      change(true, false);
+    }
+    else if (act === 'c-cancel') { ui.pick = null; render(); }
+    else if (act === 'rest-del') {
+      state.restaurants.splice(parseInt(b.dataset.i, 10), 1);
+      change(false, true);
+    }
+  });
+
+  document.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var f = e.target;
+    if (f.dataset.kind === 'pick' && ui.pick) {
+      var name = document.getElementById('rest-input').value.trim();
+      var d = cd(ui.pick.cid, year, true);
+      var added = false;
+      if (name) { d.r[ui.pick.m] = name; added = addRestaurants([name]); }
+      else delete d.r[ui.pick.m];
+      ui.pick = null;
+      change(true, added);
+    } else if (f.dataset.kind === 'rest') {
+      var v = document.getElementById('rest-new').value;
+      if (addRestaurants(v.split(/[,，、\n]+/))) change(false, true);
+    } else if (f.dataset.kind === 'setup') {
+      var url = document.getElementById('cfg-url').value.trim();
+      var token = document.getElementById('cfg-token').value;
+      if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) {
+        ui.setupErr = '網址要以 https://script.google.com/ 開頭，結尾是 /exec。';
+        render();
+        return;
+      }
+      if (!token) { ui.setupErr = '請輸入密碼。'; render(); return; }
+      saveCfg(url, token);
+      ui.setup = false; ui.setupErr = '';
+      render();
+      if (lsDirty()) {
+        dirtyMain = true; dirtyRest = true;
+        setSync('conflict', '這支手機有還沒存到試算表的變更。要用這裡的資料覆蓋試算表，還是改用試算表的資料？');
+      } else {
+        pull(false);
+      }
+    }
+  });
+
+  document.addEventListener('input', function (e) {
+    if (e.target.id !== 'rest-input') return;
+    var q = e.target.value.trim().toLowerCase();
+    var chips = document.querySelectorAll('#rest-chips .chip');
+    for (var i = 0; i < chips.length; i++) {
+      chips[i].hidden = !!q && chips[i].dataset.name.toLowerCase().indexOf(q) < 0;
+    }
+  });
+
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (!t.classList || !t.classList.contains('cname')) return;
+    var name = t.value.trim() || '未命名卡片';
+    var taken = state.cards.some(function (c) { return c.id !== t.dataset.card && c.name === name; });
+    if (taken) name = name + ' (2)';
+    state.cards.forEach(function (c) { if (c.id === t.dataset.card) c.name = name; });
+    change(true, false);
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && ready() && !busy && !dirtyMain && !dirtyRest && sync.kind === 'ok' && Date.now() - lastPull > 30000) pull(true);
+  });
+
+  /* start */
+  var local = loadLocal();
+  if (local) state = normalize(local);
+  if (!ready()) {
+    ui.setup = true;
+    sync = { kind: 'error', msg: '先設定 Apps Script 網址和密碼，資料才會存到試算表。' };
+    render();
+  } else {
+    render();
+    if (lsDirty()) {
+      dirtyMain = true; dirtyRest = true;
+      setSync('conflict', '這支手機有還沒存到試算表的變更。要用這裡的資料覆蓋試算表，還是改用試算表的資料？');
+    } else {
+      pull(false);
+    }
+  }
+})();
+</script>
+</body>
+</html>
